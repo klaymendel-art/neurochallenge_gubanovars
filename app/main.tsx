@@ -1,0 +1,674 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  PawPrint,
+  Plus,
+  ChevronDown,
+  ChevronRight,
+  Dog,
+  Cat,
+  Search,
+  SlidersHorizontal,
+  Pin,
+  PinOff,
+  Trash2,
+  Undo2,
+  Weight,
+  Settings2,
+  FileText,
+  Stethoscope,
+  Syringe,
+  ScanLine,
+  FlaskConical,
+  Pill,
+  HeartPulse,
+  Folder,
+  ArrowRight,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import "@fontsource-variable/nunito";
+import "./style.css";
+import hero from "./friends.png";
+import {
+  blank,
+  read,
+  write,
+  sample,
+  t,
+  age,
+  month,
+  date,
+  today,
+  cats,
+  type Doc,
+  type Pet,
+  type Data,
+} from "./model";
+import { Dialog, RecordForm, Profile } from "./forms";
+import Viewer from "./viewer";
+const icons = [
+  FlaskConical,
+  ScanLine,
+  Stethoscope,
+  Syringe,
+  Pill,
+  HeartPulse,
+  FileText,
+  Folder,
+];
+function Avatar({ p }: { p: Pet }) {
+  const Icon =
+    p.species === "Кошка" ? Cat : p.species === "Собака" ? Dog : PawPrint;
+  return (
+    <span className="avatar">
+      {p.photo ? <img alt="" src={p.photo} /> : <Icon />}
+    </span>
+  );
+}
+const emptyFilters = { q: "", cat: "", sub: "", from: "", to: "" };
+function App() {
+  const [data, D] = useState<Data>(blank),
+    [demo, B] = useState(false),
+    [ready, R] = useState(false),
+    [panel, L] = useState(""),
+    [id, I] = useState(""),
+    [viewer, V] = useState(false),
+    [filter, F] = useState(emptyFilters),
+    [note, T] = useState(""),
+    [undo, U] = useState(""),
+    [fault, E] = useState(""),
+    [failed, G] = useState(false);
+  const timer = useRef(0);
+  const p = data.pets.find((x) => x.id === data.activePetId),
+    doc = p?.documents.find((x) => x.id === id);
+  function toast(s: string, key = "") {
+    T(s);
+    U(key);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => T(""), 4500);
+  }
+  function reset() {
+    F(emptyFilters);
+    L("");
+    I("");
+    V(false);
+    T("");
+    E("");
+  }
+  async function load(mode: boolean) {
+    try {
+      const next = await read(mode);
+      D(next || (mode ? sample() : blank));
+      B(mode);
+      sessionStorage.setItem("pawsport-mode", mode ? "demo" : "personal");
+      reset();
+    } catch {
+      E("Хранилище недоступно. Разрешите браузеру сохранять данные.");
+    } finally {
+      R(true);
+    }
+  }
+  useEffect(() => {
+    void load(sessionStorage.getItem("pawsport-mode") === "demo");
+  }, []);
+  useEffect(() => {
+    function esc(e: KeyboardEvent) {
+      if (e.key === "Escape" && !panel) V(false);
+    }
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [panel]);
+  async function commit(next: Data) {
+    try {
+      await write(next, demo);
+      D(next);
+      G(false);
+      E("");
+      return true;
+    } catch {
+      E(t.common.storageError);
+      G(true);
+      return false;
+    }
+  }
+  function update(pet: Pet, custom = data.custom) {
+    return commit({
+      ...data,
+      custom,
+      pets: data.pets.map((x) => (x.id === pet.id ? pet : x)),
+    });
+  }
+  function replace(d: Doc) {
+    return update({
+      ...p!,
+      documents: p!.documents.map((x) => (x.id === d.id ? d : x)),
+    });
+  }
+  function show(d: Doc) {
+    I(d.id);
+    V(true);
+  }
+  function trash(d: Doc) {
+    if (!confirm(t.trash.confirm + " " + t.trash.hint)) return;
+    replace({ ...d, deletedAt: today(), pinned: false }).then((ok) => {
+      if (ok) {
+        reset();
+        toast(t.trash.moved, d.id);
+      }
+    });
+  }
+  function restore(d: Doc) {
+    replace({ ...d, deletedAt: undefined }).then((ok) => {
+      if (ok) toast(t.trash.restored);
+    });
+  }
+  function removeForever(key?: string) {
+    if (confirm(key ? t.trash.eraseConfirm : t.trash.clearConfirm))
+      update({
+        ...p!,
+        documents: p!.documents.filter((x) =>
+          key ? x.id !== key : !x.deletedAt,
+        ),
+      });
+  }
+  const { q, cat, sub, from, to } = filter;
+  const all = (p?.documents || [])
+    .filter((x) => !x.deletedAt)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const deleted = p?.documents.filter((x) => x.deletedAt) || [];
+  const visible = all.filter(
+    (x) =>
+      (!cat || cat === x.category) &&
+      (!sub || x.subcategory === sub) &&
+      (!from || x.date >= from) &&
+      (!to || x.date <= to) &&
+      [x.title, x.category, x.subcategory, x.clinic, x.doctor, x.comment]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  );
+  const pins = visible.filter((x) => x.pinned);
+  const weights = Object.entries(p?.weightsKg || {}).sort(([a], [b]) =>
+    b.localeCompare(a),
+  );
+  function row(x: Doc) {
+    const idx = Object.keys(cats).indexOf(x.category),
+      Icon = icons[idx] || Folder;
+    const Action = x.pinned ? PinOff : Pin;
+    return (
+      <div key={x.id} className="row">
+        <button className="doc" onClick={() => show(x)}>
+          <span className={"tile c" + idx}>
+            <Icon />
+          </span>
+          <span className="details">
+            <strong>{x.title}</strong>
+            <small>
+              {date(x.date)}
+              {x.clinic ? " · " + x.clinic : ""}
+            </small>
+          </span>
+          <small className="format">
+            {x.example
+              ? "Демо"
+              : x.file?.name.split(".").pop()?.slice(0, 6).toUpperCase()}
+          </small>
+        </button>
+        <button
+          className={x.pinned ? "accent" : "dim"}
+          aria-label={x.pinned ? "Открепить" : "Закрепить"}
+          onClick={() => replace({ ...x, pinned: !x.pinned })}
+        >
+          <Action size={17} />
+        </button>
+        <button className="arrow" aria-label="Открыть" onClick={() => show(x)}>
+          <ChevronRight size={19} />
+        </button>
+      </div>
+    );
+  }
+  if (!ready) return <p>Открываем Pawsport…</p>;
+  return (
+    <>
+      <header>
+        <div className="brand">
+          <PawPrint fill="currentColor" />
+          {t.appName}
+        </div>
+        {demo && (
+          <button className="tag" onClick={() => load(false)}>
+            Демоверсия <X size={15} />
+          </button>
+        )}
+        <div className="grow" />
+        {p && (
+          <>
+            <button aria-label="Корзина" onClick={() => L("trash")}>
+              <Trash2 />
+            </button>
+            <button aria-label="Настройки" onClick={() => L("settings")}>
+              <Settings2 />
+            </button>
+          </>
+        )}
+      </header>
+      {fault && (
+        <div role="alert" className="warning">
+          {fault}
+          {failed && (
+            <button onClick={() => commit(data)}>Повторить попытку</button>
+          )}
+        </div>
+      )}
+      {!p ? (
+        <main className="welcome">
+          <div className="art">
+            <img src={hero} alt="Лисёнок, спаниель и кошка с медкартой" />
+          </div>
+          <div className="intro">
+            <span className="eyebrow">Медкарта питомца</span>
+            <h1>Давайте познакомимся с вашим питомцем</h1>
+            <p>{t.welcome.hint}</p>
+            <button className="primary" onClick={() => L("new")}>
+              <Plus />
+              {t.welcome.start}
+            </button>
+            <button className="secondary" onClick={() => load(true)}>
+              {t.welcome.demo}
+              <ArrowRight size={18} />
+            </button>
+          </div>
+        </main>
+      ) : (
+        <main className="dashboard">
+          <aside>
+            <section className="summary">
+              <button className="pet" onClick={() => L("pets")}>
+                <Avatar p={p} />
+                <strong>{p.name}</strong>
+                <ChevronDown />
+              </button>
+              <p>
+                {[p.breed || p.species, age(p)].filter(Boolean).join(" · ")}
+              </p>
+              <button className="white" onClick={() => L("profile")}>
+                Профиль питомца
+                <ChevronRight size={18} />
+              </button>
+            </section>
+            <button className="box weight" onClick={() => L("weight")}>
+              <Weight />
+              <span>
+                <small>Вес питомца</small>
+                <strong>
+                  {weights.length
+                    ? String(weights[0][1]).replace(".", ",") + " кг"
+                    : "Добавить вес"}
+                </strong>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+            {demo && (
+              <small className="notice">
+                Все медицинские записи и измерения вымышлены.
+              </small>
+            )}
+          </aside>
+          <section className="feed">
+            <div className="flex">
+              <h1>Медицинская история</h1>
+              <button className="primary add" onClick={() => L("add")}>
+                <Plus size={19} />
+                Добавить документ
+              </button>
+            </div>
+            <div className="flex searchbar">
+              <div className="search">
+                <Search size={21} />
+                <input
+                  aria-label="Поиск по документам"
+                  type="search"
+                  placeholder={t.history.search}
+                  value={q}
+                  onChange={(e) => F({ ...filter, q: e.target.value })}
+                />
+              </div>
+              <button
+                className={"period " + (from || to ? "selected" : "")}
+                aria-label="Период"
+                onClick={() => L("period")}
+              >
+                <SlidersHorizontal size={20} />
+              </button>
+            </div>
+            <div className="chips">
+              {["", ...Object.keys(cats)].map((c) => (
+                <button
+                  key={c}
+                  className={cat === c ? "selected" : ""}
+                  onClick={() => F({ ...filter, cat: c, sub: "" })}
+                >
+                  {c || "Все"}
+                </button>
+              ))}
+            </div>
+            {cat && (
+              <div className="chips sub">
+                {[
+                  "",
+                  ...new Set([...cats[cat], ...(data.custom[cat] || [])]),
+                ].map((s) => (
+                  <button
+                    key={s}
+                    className={sub === s ? "selected" : ""}
+                    onClick={() => F({ ...filter, sub: s })}
+                  >
+                    {s || "Все типы"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(q || cat || from || to) && (
+              <div className="flex">
+                <small>
+                  {from && "С " + date(from)} {to && "по " + date(to)} · Найдено{" "}
+                  {visible.length}
+                </small>
+                <button className="accent" onClick={() => F(emptyFilters)}>
+                  Сбросить всё
+                </button>
+              </div>
+            )}
+            {pins.length > 0 && (
+              <details className="pins">
+                <summary>Закреплённые · {pins.length}</summary>
+                {pins.map(row)}
+              </details>
+            )}
+            {!visible.length && (
+              <div className="empty">
+                <img src={hero} alt="" />
+                <h2>{all.length ? "Ничего не нашли" : t.history.emptyTitle}</h2>
+                <p>
+                  {all.length
+                    ? "Измените запрос или сбросьте фильтры."
+                    : t.history.emptyHint}
+                </p>
+              </div>
+            )}
+            {[...new Set(visible.map((x) => month(x.date)))].map((m) => (
+              <section key={m}>
+                <h3>{m}</h3>
+                <div className="box list">
+                  {visible.filter((x) => month(x.date) === m).map(row)}
+                </div>
+              </section>
+            ))}
+          </section>
+        </main>
+      )}
+      {viewer && doc && p && (
+        <Viewer p={p} d={doc} close={() => V(false)} edit={() => L("edit")} />
+      )}
+      {panel && (
+        <Dialog
+          close={() => L("")}
+          title={
+            (
+              {
+                new: "Добавить питомца",
+                pets: "Мои питомцы",
+                profile: "Профиль питомца",
+                period: "Период",
+                weight: "Вес питомца",
+                settings: "Настройки",
+                trash: "Корзина",
+                add: "Добавить документ",
+                edit: "О документе",
+              } as Record<string, string>
+            )[panel]
+          }
+        >
+          {panel === "new" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const name = String(
+                  new FormData(e.currentTarget).get("name"),
+                ).trim();
+                if (!name) return;
+                const id = crypto.randomUUID();
+                if (
+                  await commit({
+                    ...data,
+                    activePetId: id,
+                    pets: [
+                      ...data.pets,
+                      {
+                        id,
+                        name,
+                        species: "",
+                        birthDate: "",
+                        breed: "",
+                        sex: "",
+                        photo: null,
+                        weightsKg: {},
+                        documents: [],
+                      },
+                    ],
+                  })
+                )
+                  reset();
+              }}
+            >
+              <label>
+                Кличка
+                <input name="name" autoFocus required maxLength={60} />
+              </label>
+              <small>{t.backup.notice}</small>
+              <button className="primary">Готово</button>
+            </form>
+          )}
+          {panel === "pets" && (
+            <>
+              {data.pets.map((x) => (
+                <button
+                  className="pet"
+                  key={x.id}
+                  onClick={() => {
+                    commit({ ...data, activePetId: x.id });
+                    reset();
+                  }}
+                >
+                  <Avatar p={x} />
+                  {x.name}
+                </button>
+              ))}
+              <button className="accent" onClick={() => L("new")}>
+                <Plus />
+                Добавить ещё питомца
+              </button>
+            </>
+          )}
+          {panel === "profile" && p && (
+            <Profile
+              pet={p}
+              save={(x) => update(x).then((ok) => ok && L(""))}
+            />
+          )}
+          {panel === "weight" && p && (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  const day = String(f.get("date"));
+                  if (
+                    p.weightsKg[day] &&
+                    !confirm("Заменить измерение за эту дату?")
+                  )
+                    return;
+                  update({
+                    ...p,
+                    weightsKg: { ...p.weightsKg, [day]: Number(f.get("kg")) },
+                  }).then((ok) => ok && L(""));
+                }}
+              >
+                <label>
+                  Вес, кг
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0.001"
+                    name="kg"
+                    required
+                  />
+                </label>
+                <label>
+                  Дата измерения
+                  <input
+                    type="date"
+                    name="date"
+                    required
+                    defaultValue={today()}
+                    max={today()}
+                  />
+                </label>
+                <button className="primary">Обновить вес</button>
+              </form>
+              {weights.map(([day, w], i) => (
+                <p key={day}>
+                  {date(day)} · <b>{w} кг</b>{" "}
+                  {weights[i + 1] &&
+                    " (" +
+                      new Intl.NumberFormat("ru", {
+                        signDisplay: "always",
+                      }).format(w - weights[i + 1][1]) +
+                      " кг)"}
+                </p>
+              ))}
+            </>
+          )}
+          {panel === "period" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                L("");
+              }}
+            >
+              <label>
+                С
+                <input
+                  type="date"
+                  value={from}
+                  max={to}
+                  onChange={(e) => F({ ...filter, from: e.target.value })}
+                />
+              </label>
+              <label>
+                По
+                <input
+                  type="date"
+                  min={from}
+                  value={to}
+                  onChange={(e) => F({ ...filter, to: e.target.value })}
+                />
+              </label>
+              <button className="primary">Показать</button>
+            </form>
+          )}
+          {(panel === "add" || panel === "edit") && p && (
+            <RecordForm
+              pet={p}
+              doc={panel === "edit" ? doc : undefined}
+              custom={data.custom}
+              remove={() => doc && trash(doc)}
+              save={async (d) => {
+                if (panel === "edit") return replace(d);
+                const custom = { ...data.custom };
+                if (d.subcategory && !cats[d.category].includes(d.subcategory))
+                  custom[d.category] = [
+                    ...new Set([...(custom[d.category] || []), d.subcategory]),
+                  ];
+                const ok = await update(
+                  {
+                    ...p,
+                    documents: [d, ...p.documents.filter((x) => x.id !== d.id)],
+                  },
+                  custom,
+                );
+                if (ok) {
+                  reset();
+                  toast(t.document.added);
+                }
+                return ok;
+              }}
+            />
+          )}
+          {panel === "trash" && (
+            <>
+              {deleted.length ? (
+                <>
+                  {deleted.map((x) => (
+                    <div key={x.id} className="row">
+                      <span className="grow">
+                        {x.title}
+                        <small>{date(x.date)}</small>
+                      </span>
+                      <button
+                        aria-label="Восстановить"
+                        onClick={() => restore(x)}
+                      >
+                        <Undo2 />
+                      </button>
+                      <button
+                        className="danger"
+                        aria-label="Удалить навсегда"
+                        onClick={() => removeForever(x.id)}
+                      >
+                        <Trash2 />
+                      </button>
+                    </div>
+                  ))}
+                  <button className="danger" onClick={() => removeForever()}>
+                    Очистить корзину
+                  </button>
+                </>
+              ) : (
+                <p>Корзина пуста</p>
+              )}
+            </>
+          )}
+          {panel === "settings" && (
+            <>
+              <p>
+                <ShieldCheck /> {t.backup.notice}
+              </p>
+              <button className="secondary" onClick={() => load(!demo)}>
+                {demo ? t.welcome.exitDemo : t.welcome.demo}
+              </button>
+            </>
+          )}
+          {fault && <p className="danger">{fault}</p>}
+        </Dialog>
+      )}
+      {note && !panel && (
+        <div role="status" className="toast">
+          {note}
+          {undo && (
+            <button
+              onClick={() => {
+                const x = deleted.find((item) => item.id === undo);
+                if (x) restore(x);
+              }}
+            >
+              Отменить
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

@@ -1,0 +1,26 @@
+{
+  "requiredFields": ["name"],
+  "species": [
+    {"name": "Собака", "breedInput": "autocomplete"},
+    {"name": "Кошка", "breedInput": "autocomplete"},
+    {"name": "Кролик", "breedInput": "text"},
+    {"name": "Грызун", "breedInput": "text"},
+    {"name": "Птица", "breedInput": "text"},
+    {"name": "Рептилия", "breedInput": "text"},
+    {"name": "Другое", "allowCustomSpecies": true, "breedInput": "text"}
+  ],
+  "breed": {
+    "allowCustom": true,
+    "extraOptions": ["Метис", "Беспородный"],
+    "suggestions": {
+      "Собака": ["Бигль", "Бордер-колли", "Вельш-корги-кардиган", "Вельш-корги-пемброк", "Джек-рассел-терьер", "Золотистый ретривер", "Йоркширский терьер", "Кавалер-кинг-чарльз-спаниель", "Лабрадор-ретривер", "Мопс", "Немецкая овчарка", "Пудель", "Сибирский хаски", "Такса", "Французский бульдог", "Чихуахуа"],
+      "Кошка": ["Абиссинская", "Бенгальская", "Британская короткошёрстная", "Бурманская", "Канадский сфинкс", "Корниш-рекс", "Мейн-кун", "Норвежская лесная", "Ориентальная короткошёрстная", "Персидская", "Русская голубая", "Рэгдолл", "Сиамская", "Сибирская", "Шотландская вислоухая"]
+    },
+    "references": ["https://www.thekennelclub.org.uk/search/breeds-a-to-z/", "https://tica.org/browse-all-breeds/"]
+  },
+  "age": {
+    "birthDate": {"label": "Дата рождения", "calculateAge": true},
+    "estimated": {"label": "Примерный возраст", "units": ["years", "months"], "saveEstimateDate": true, "displayPrefix": "Около"},
+    "allowUnknown": true
+  }
+}
