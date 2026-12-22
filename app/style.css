@@ -806,3 +806,36 @@ canvas {
     font-size: 16px;
   }
 }
+.storage-message {
+  width: min(1160px, 92%);
+  margin: 14px auto 0;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #fff0df;
+  border-radius: 17px;
+}
+.storage-message p {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #8c3415;
+}
+.storage-message button {
+  flex: none;
+}
+@media (max-width: 720px) {
+  .storage-message {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+  }
+  .storage-message small {
+    font-size: 13px;
+  }
+  .storage-message button {
+    min-height: 42px;
+    padding: 8px;
+  }
+}

@@ -140,12 +140,14 @@ export function Profile({ pet, save }: { pet: Pet; save: (p: Pet) => void }) {
   );
 }
 export function RecordForm({
+  temporary,
   doc,
   custom,
   save,
   remove,
   pet,
 }: {
+  temporary: boolean;
   doc?: Doc;
   custom: Record<string, string[]>;
   save: (d: Doc) => Promise<boolean>;
@@ -285,9 +287,11 @@ export function RecordForm({
       {doc ? (
         <>
           <small role="status">
-            {valid
-              ? status || "Изменения сохраняются автоматически"
-              : "Укажите название и дату"}
+            {temporary
+              ? "Изменения доступны только в этой вкладке."
+              : valid
+                ? status || "Изменения сохраняются автоматически"
+                : "Укажите название и дату"}
           </small>
           <button type="button" className="danger" onClick={remove}>
             <Trash2 />

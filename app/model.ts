@@ -1,4 +1,3 @@
-import { get, set, createStore } from "idb-keyval";
 import demo from "../stage-2/context/demo-data.json";
 import dict from "../stage-2/context/categories.json";
 import texts from "../stage-2/context/texts.json";
@@ -45,11 +44,6 @@ export function sample(): Data {
   for (const pet of data.pets) for (const d of pet.documents) d.example = true;
   return data;
 }
-const db = createStore("pawsport-demo-build-v1", "cards");
-export const read = (demoMode: boolean) =>
-  get<Data>(demoMode ? "demo" : "personal", db);
-export const write = (data: Data, demoMode: boolean) =>
-  set(demoMode ? "demo" : "personal", data, db);
 export const today = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
     .toISOString()

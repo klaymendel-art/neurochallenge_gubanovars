@@ -32,8 +32,6 @@ import "./style.css";
 import hero from "./friends.png";
 import {
   blank,
-  read,
-  write,
   sample,
   t,
   age,
@@ -47,6 +45,18 @@ import {
 } from "./model";
 import { Dialog, RecordForm, Profile } from "./forms";
 import Viewer from "./viewer";
+import {
+  lastMode,
+  remember,
+  connect,
+  enable,
+  write,
+  localFile,
+  ExistingCard,
+  temporaryNotice,
+  compactNotice,
+  type StorageMode,
+} from "./storage";
 const icons = [
   FlaskConical,
   ScanLine,
@@ -78,7 +88,16 @@ function App() {
     [note, T] = useState(""),
     [undo, U] = useState(""),
     [fault, E] = useState(""),
-    [failed, G] = useState(false);
+    [storage, setStorage] = useState<StorageMode>("normal"),
+    [checking, setChecking] = useState(false),
+    [help, setHelp] = useState("");
+  const drafts = useRef(new Map<boolean, Data>());
+  const temporary = storage === "temporary";
+  const notice = temporary
+    ? temporaryNotice
+    : storage === "compact"
+      ? compactNotice
+      : t.backup.notice;
   const timer = useRef(0);
   const p = data.pets.find((x) => x.id === data.activePetId),
     doc = p?.documents.find((x) => x.id === id);
@@ -97,20 +116,61 @@ function App() {
     E("");
   }
   async function load(mode: boolean) {
+    const draft = drafts.current.get(mode);
+    let next = draft;
+    let kind: StorageMode = "temporary";
     try {
-      const next = await read(mode);
+      if (!draft) {
+        const result = await connect(mode);
+        next = result.data;
+        kind = result.mode;
+      }
+    } catch {
+      // The welcome screen and demo do not depend on disk access.
+    } finally {
       D(next || (mode ? sample() : blank));
       B(mode);
-      sessionStorage.setItem("pawsport-mode", mode ? "demo" : "personal");
+      setStorage(kind);
+      setHelp("");
+      remember(mode);
       reset();
-    } catch {
-      E("Хранилище недоступно. Разрешите браузеру сохранять данные.");
-    } finally {
       R(true);
     }
   }
+  async function retryStorage() {
+    setChecking(true);
+    setHelp("");
+    try {
+      const restored = await enable(demo, drafts.current.get(demo));
+      if (restored.data) D(restored.data);
+      drafts.current.delete(demo);
+      setStorage(restored.mode);
+      E("");
+      toast("Сохранение включено");
+    } catch (error) {
+      setHelp(
+        error instanceof ExistingCard
+          ? "Найдена сохранённая медкарта. Временные изменения оставлены в этой вкладке, чтобы не перезаписать прежнюю медкарту."
+          : error instanceof DOMException && error.name === "QuotaExceededError"
+            ? "Не хватает места для сохранения. Оставьте вкладку открытой."
+            : localFile
+              ? "Браузер не разрешил запись. Попробуйте открыть файл в обычном окне Firefox или в другом браузере. Временные записи не перенесутся."
+              : "В Firefox откройте Настройки → Приватность и защита → Куки и данные сайтов → Управление исключениями. Разрешите хранение для этого сайта и повторите попытку.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
   useEffect(() => {
-    void load(sessionStorage.getItem("pawsport-mode") === "demo");
+    void load(lastMode());
+    function warn(e: BeforeUnloadEvent) {
+      if (drafts.current.size) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   }, []);
   useEffect(() => {
     function esc(e: KeyboardEvent) {
@@ -121,14 +181,23 @@ function App() {
   }, [panel]);
   async function commit(next: Data) {
     try {
-      await write(next, demo);
+      await write(next, demo, storage);
+      if (temporary) drafts.current.set(demo, next);
       D(next);
-      G(false);
       E("");
       return true;
-    } catch {
-      E(t.common.storageError);
-      G(true);
+    } catch (error) {
+      if (
+        error instanceof DOMException &&
+        error.name === "QuotaExceededError"
+      ) {
+        E(t.common.storageError);
+        return false;
+      }
+      E("Не удалось записать изменения. Данные в этой вкладке временные.");
+      drafts.current.set(demo, next);
+      D(next);
+      setStorage("temporary");
       return false;
     }
   }
@@ -230,7 +299,7 @@ function App() {
   }
   if (!ready) return <p>Открываем Pawsport…</p>;
   return (
-    <>
+    <div inert={checking}>
       <header>
         <div className="brand">
           <PawPrint fill="currentColor" />
@@ -253,12 +322,52 @@ function App() {
           </>
         )}
       </header>
+      {storage !== "normal" && (
+        <section className="storage-message" role="status">
+          <div>
+            <strong>
+              {temporary ? "Временный режим" : "Ограниченное сохранение"}
+            </strong>
+            <small>{notice}</small>
+            {temporary && localFile && !help && (
+              <small>
+                Если основное хранилище недоступно, попробуем сохранить карту в
+                браузере с ограничением по размеру.
+              </small>
+            )}
+            {help && (
+              <p>
+                {help}{" "}
+                {/Firefox\//.test(navigator.userAgent) && (
+                  <a
+                    href="https://support.mozilla.org/ru/kb/upravlenie-nastrojkami-lokalnogo-hranilisha-sajtov"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Справка Firefox
+                  </a>
+                )}
+              </p>
+            )}
+          </div>
+          {temporary && (
+            <button
+              className="primary"
+              onClick={retryStorage}
+              disabled={checking}
+            >
+              {checking
+                ? "Проверяем…"
+                : help
+                  ? "Повторить попытку"
+                  : "Включить сохранение"}
+            </button>
+          )}
+        </section>
+      )}
       {fault && (
         <div role="alert" className="warning">
           {fault}
-          {failed && (
-            <button onClick={() => commit(data)}>Повторить попытку</button>
-          )}
         </div>
       )}
       {!p ? (
@@ -466,7 +575,7 @@ function App() {
                 Кличка
                 <input name="name" autoFocus required maxLength={60} />
               </label>
-              <small>{t.backup.notice}</small>
+              <small>{notice}</small>
               <button className="primary">Готово</button>
             </form>
           )}
@@ -580,6 +689,7 @@ function App() {
           )}
           {(panel === "add" || panel === "edit") && p && (
             <RecordForm
+              temporary={temporary}
               pet={p}
               doc={panel === "edit" ? doc : undefined}
               custom={data.custom}
@@ -643,7 +753,7 @@ function App() {
           {panel === "settings" && (
             <>
               <p>
-                <ShieldCheck /> {t.backup.notice}
+                <ShieldCheck /> {notice}
               </p>
               <button className="secondary" onClick={() => load(!demo)}>
                 {demo ? t.welcome.exitDemo : t.welcome.demo}
@@ -668,7 +778,7 @@ function App() {
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
