@@ -508,7 +508,204 @@ dialog p {
   margin: 14px 0;
   overflow-wrap: anywhere;
 }
+.health {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.health-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 6px;
+}
+.health-entry button {
+  background: var(--rust);
+  color: white;
+}
+.health-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.health-list button {
+  padding: 6px 10px;
+  gap: 5px;
+  font-size: 14px;
+  min-height: 34px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: #dde8d9;
+  color: #344a30;
+  border-radius: 16px;
+}
+.health-list.options {
+  max-height: 128px;
+  overflow: auto;
+}
+.health-list.options button {
+  border: 1px solid var(--stroke);
+  background: white;
+  color: var(--muted);
+  font-weight: 650;
+}
+.health-list button:hover {
+  background: var(--peach);
+  color: var(--rust);
+}
+.required {
+  color: #b42318;
+  font-weight: 900;
+}
+.field-error {
+  display: none;
+  color: #a22d1e;
+}
+.attempted :invalid + .field-error {
+  display: block;
+  margin-top: 4px;
+}
+.attempted :is(input, select):invalid,
+.attempted .upload:has(:invalid) {
+  border-color: #b42318;
+}
 .upload {
+  flex-wrap: wrap;
+}
+.upload > span {
+  flex: 1;
+  min-width: 0;
+}
+.upload .field-error {
+  flex-basis: 100%;
+}
+.pet-age {
+  display: block;
+}
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.doc-meta span + span {
+  border-left: 1px solid #d5c7ba;
+  padding-left: 10px;
+}
+dialog .pet-choice {
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+dialog .pet-choice:hover,
+dialog .pet-choice:focus-visible {
+  background: var(--peach);
+}
+.chosen {
+  margin-left: auto;
+  color: var(--rust);
+  font-size: 13px;
+}
+.weigh {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.latest,
+.trend {
+  border-radius: 16px;
+  padding: 14px;
+  background: #fff0e1;
+  font-size: 14px;
+}
+.latest > strong {
+  font-size: 27px;
+}
+.latest > div {
+  margin-top: 8px;
+}
+.latest > button {
+  padding: 4px 0;
+  min-height: 34px;
+}
+.latest form {
+  margin-top: 10px;
+}
+.trend {
+  background: white;
+  border: 1px solid var(--stroke);
+}
+.trend svg {
+  width: 100%;
+  font-size: 12px;
+  fill: var(--muted);
+}
+.measure {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+}
+.measurement {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+  gap: 4px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--stroke);
+  font-size: 14px;
+}
+.measurement small {
+  text-align: right;
+}
+.weigh h3 {
+  margin-top: 4px;
+}
+@media (max-width: 365px) {
+  .measure {
+    grid-template-columns: 100%;
+  }
+}
+.utility {
+  font-size: 14px;
+  gap: 6px;
+}
+.backup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  overflow-wrap: anywhere;
+}
+.backup input[hidden] {
+  display: none;
+}
+.backup .back {
+  justify-self: start;
+  padding: 0 6px;
+  min-height: 32px;
+}
+.archive-summary {
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: white;
+  font-size: 14px;
+}
+.archive-summary:first-of-type {
+  background: #edf3ea;
+  border-color: #dde8d9;
+}
+.archive-summary strong {
+  font-size: 15px;
+  display: block;
+  margin-bottom: 5px;
+}
+.upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: white;
   border: 1px dashed #bb805c;
   padding: 15px;
   color: var(--rust);
@@ -516,8 +713,26 @@ dialog p {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.upload > * {
+  pointer-events: none;
+}
+.upload span small {
+  display: block;
+  margin-top: 3px;
+}
+.upload.dragging,
+.upload:focus-within {
+  background: #ffe5cb;
+  border-color: var(--rust);
+  outline: 2px solid var(--rust);
+  outline-offset: 2px;
+}
 .upload input {
-  font-size: 13px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
 }
 .toast,
 .zoom {
@@ -785,6 +1000,26 @@ canvas {
 @media (min-width: 721px) {
   .chips {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 720px) {
+  header .utility {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 2px;
+    padding: 4px;
+  }
+  header .utility span {
+    display: none;
+  }
+  header .utility:has(span)::after {
+    content: "Копия";
+  }
+}
+@media (max-width: 465px) {
+  header:has(.tag) .brand {
+    font-size: 0;
+    gap: 0;
   }
 }
 @media (max-width: 365px) {

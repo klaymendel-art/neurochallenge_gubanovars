@@ -25,6 +25,7 @@ import {
   Folder,
   ArrowRight,
   ShieldCheck,
+  Download,
   X,
 } from "lucide-react";
 import "@fontsource-variable/nunito";
@@ -33,6 +34,7 @@ import hero from "./friends.png";
 import {
   blank,
   sample,
+  demoRanges,
   t,
   age,
   month,
@@ -43,14 +45,17 @@ import {
   type Pet,
   type Data,
 } from "./model";
-import { Dialog, RecordForm, Profile } from "./forms";
+import { Dialog, RecordForm, Profile, Required, requiredText } from "./forms";
+import { WeightPanel, kg, numericDate } from "./WeightPanel";
 import Viewer from "./viewer";
+import Backup from "./BackupPanel";
 import {
   lastMode,
   remember,
   connect,
   enable,
   write,
+  restoreCard,
   localFile,
   ExistingCard,
   temporaryNotice,
@@ -90,6 +95,7 @@ function App() {
     [fault, E] = useState(""),
     [storage, setStorage] = useState<StorageMode>("normal"),
     [checking, setChecking] = useState(false),
+    [busy, setBusy] = useState(false),
     [help, setHelp] = useState("");
   const drafts = useRef(new Map<boolean, Data>());
   const temporary = storage === "temporary";
@@ -128,7 +134,7 @@ function App() {
     } catch {
       // The welcome screen and demo do not depend on disk access.
     } finally {
-      D(next || (mode ? sample() : blank));
+      D(mode ? demoRanges(next || sample()) : next || blank);
       B(mode);
       setStorage(kind);
       setHelp("");
@@ -273,9 +279,9 @@ function App() {
           </span>
           <span className="details">
             <strong>{x.title}</strong>
-            <small>
-              {date(x.date)}
-              {x.clinic ? " · " + x.clinic : ""}
+            <small className="doc-meta">
+              <span>{date(x.date)}</span>
+              {x.clinic && <span>{x.clinic}</span>}
             </small>
           </span>
           <small className="format">
@@ -311,10 +317,25 @@ function App() {
           </button>
         )}
         <div className="grow" />
+        <button
+          className="utility"
+          aria-label="Резервная копия"
+          title="Скачать или восстановить резервную копию"
+          onClick={() => L("backup")}
+        >
+          <Download size={20} />
+          <span>Резервная копия</span>
+        </button>
         {p && (
           <>
-            <button aria-label="Корзина" onClick={() => L("trash")}>
-              <Trash2 />
+            <button
+              className="utility"
+              aria-label="Корзина"
+              title="Открыть корзину с удалёнными документами"
+              onClick={() => L("trash")}
+            >
+              <Trash2 size={20} />
+              Корзина
             </button>
             <button aria-label="Настройки" onClick={() => L("settings")}>
               <Settings2 />
@@ -399,7 +420,8 @@ function App() {
                 <ChevronDown />
               </button>
               <p>
-                {[p.breed || p.species, age(p)].filter(Boolean).join(" · ")}
+                {p.breed || p.species}
+                <span className="pet-age">{age(p)}</span>
               </p>
               <button className="white" onClick={() => L("profile")}>
                 Профиль питомца
@@ -411,10 +433,19 @@ function App() {
               <span>
                 <small>Вес питомца</small>
                 <strong>
-                  {weights.length
-                    ? String(weights[0][1]).replace(".", ",") + " кг"
-                    : "Добавить вес"}
+                  {weights.length ? kg(weights[0][1]) : "Добавить вес"}
                 </strong>
+                {weights[0] && <small>{numericDate(weights[0][0])}</small>}
+                {weights[0] &&
+                  p.weightRange &&
+                  (weights[0][1] < p.weightRange[0] ||
+                    weights[0][1] > p.weightRange[1]) && (
+                    <small className="accent">
+                      {weights[0][1] < p.weightRange[0]
+                        ? "Ниже диапазона"
+                        : "Выше диапазона"}
+                    </small>
+                  )}
               </span>
               <ChevronRight size={18} />
             </button>
@@ -481,8 +512,8 @@ function App() {
             {(q || cat || from || to) && (
               <div className="flex">
                 <small>
-                  {from && "С " + date(from)} {to && "по " + date(to)} · Найдено{" "}
-                  {visible.length}
+                  {from && "С " + date(from)} {to && "по " + date(to)}{" "}
+                  {(from || to) && <br />}Найдено {visible.length}
                 </small>
                 <button className="accent" onClick={() => F(emptyFilters)}>
                   Сбросить всё
@@ -491,7 +522,7 @@ function App() {
             )}
             {pins.length > 0 && (
               <details className="pins">
-                <summary>Закреплённые · {pins.length}</summary>
+                <summary>Закреплённые ({pins.length})</summary>
                 {pins.map(row)}
               </details>
             )}
@@ -522,6 +553,7 @@ function App() {
       )}
       {panel && (
         <Dialog
+          locked={busy}
           close={() => L("")}
           title={
             (
@@ -532,6 +564,7 @@ function App() {
                 period: "Период",
                 weight: "Вес питомца",
                 settings: "Настройки",
+                backup: t.backup.title,
                 trash: "Корзина",
                 add: "Добавить документ",
                 edit: "О документе",
@@ -539,6 +572,24 @@ function App() {
             )[panel]
           }
         >
+          {panel === "backup" && (
+            <Backup
+              data={data}
+              demo={demo}
+              storage={storage}
+              busy={busy}
+              setBusy={setBusy}
+              apply={async (incoming, message) => {
+                const next = await restoreCard(data, incoming, demo, storage);
+                if (temporary) drafts.current.set(demo, next);
+                D(next);
+                reset();
+                toast(
+                  temporary ? "Данные загружены только в эту вкладку" : message,
+                );
+              }}
+            />
+          )}
           {panel === "new" && (
             <form
               onSubmit={async (e) => {
@@ -573,7 +624,16 @@ function App() {
             >
               <label>
                 Кличка
-                <input name="name" autoFocus required maxLength={60} />
+                <Required />
+                <input
+                  name="name"
+                  autoFocus
+                  required
+                  maxLength={60}
+                  ref={requiredText}
+                  onInput={(e) => requiredText(e.currentTarget)}
+                />
+                <small className="field-error">Введите кличку питомца.</small>
               </label>
               <small>{notice}</small>
               <button className="primary">Готово</button>
@@ -583,7 +643,8 @@ function App() {
             <>
               {data.pets.map((x) => (
                 <button
-                  className="pet"
+                  className="pet pet-choice"
+                  aria-current={x.id === p?.id ? "true" : undefined}
                   key={x.id}
                   onClick={() => {
                     commit({ ...data, activePetId: x.id });
@@ -591,7 +652,12 @@ function App() {
                   }}
                 >
                   <Avatar p={x} />
-                  {x.name}
+                  <span>{x.name}</span>
+                  {x.id === p?.id && (
+                    <span aria-hidden="true" className="chosen">
+                      Выбран
+                    </span>
+                  )}
                 </button>
               ))}
               <button className="accent" onClick={() => L("new")}>
@@ -602,62 +668,18 @@ function App() {
           )}
           {panel === "profile" && p && (
             <Profile
+              pets={data.pets}
               pet={p}
               save={(x) => update(x).then((ok) => ok && L(""))}
             />
           )}
           {panel === "weight" && p && (
-            <>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  const day = String(f.get("date"));
-                  if (
-                    p.weightsKg[day] &&
-                    !confirm("Заменить измерение за эту дату?")
-                  )
-                    return;
-                  update({
-                    ...p,
-                    weightsKg: { ...p.weightsKg, [day]: Number(f.get("kg")) },
-                  }).then((ok) => ok && L(""));
-                }}
-              >
-                <label>
-                  Вес, кг
-                  <input
-                    type="number"
-                    step="0.001"
-                    min="0.001"
-                    name="kg"
-                    required
-                  />
-                </label>
-                <label>
-                  Дата измерения
-                  <input
-                    type="date"
-                    name="date"
-                    required
-                    defaultValue={today()}
-                    max={today()}
-                  />
-                </label>
-                <button className="primary">Обновить вес</button>
-              </form>
-              {weights.map(([day, w], i) => (
-                <p key={day}>
-                  {date(day)} · <b>{w} кг</b>{" "}
-                  {weights[i + 1] &&
-                    " (" +
-                      new Intl.NumberFormat("ru", {
-                        signDisplay: "always",
-                      }).format(w - weights[i + 1][1]) +
-                      " кг)"}
-                </p>
-              ))}
-            </>
+            <WeightPanel
+              pet={p}
+              rows={weights}
+              save={update}
+              close={() => L("")}
+            />
           )}
           {panel === "period" && (
             <form
@@ -689,6 +711,7 @@ function App() {
           )}
           {(panel === "add" || panel === "edit") && p && (
             <RecordForm
+              pets={data.pets}
               temporary={temporary}
               pet={p}
               doc={panel === "edit" ? doc : undefined}

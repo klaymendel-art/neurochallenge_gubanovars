@@ -128,7 +128,41 @@ export async function enable(demo: boolean, changes?: Data) {
   return restored;
 }
 export async function write(data: Data, demo: boolean, mode: StorageMode) {
+  data.revision = crypto.randomUUID();
   if (mode === "compact")
     localStorage.setItem(smallKey(demo), await encode(data));
   if (mode === "normal") await set(key(demo), data, db);
+}
+
+// Keep the current card untouched if another tab saved while the preview was open.
+export async function restoreCard(
+  current: Data,
+  incoming: Data,
+  demo: boolean,
+  mode: StorageMode,
+) {
+  const next = { ...incoming, revision: crypto.randomUUID() };
+  function verify(stored?: Data) {
+    if (stored?.revision !== current.revision) throw new ExistingCard();
+    return next;
+  }
+  if (mode === "normal") await update<Data>(key(demo), verify, db);
+  if (mode === "compact") {
+    const encoded = await encode(next);
+    const raw = compactCopy(demo);
+    if (raw === null) throw new ExistingCard();
+    verify(JSON.parse(raw));
+    localStorage.setItem(smallKey(demo), encoded);
+  }
+  return next;
+}
+
+export function exportDate(demo: boolean, date?: string) {
+  const k = name + ":" + key(demo) + ":lastExport";
+  try {
+    if (date) localStorage.setItem(k, date);
+    return localStorage.getItem(k);
+  } catch {
+    return date || null;
+  }
 }

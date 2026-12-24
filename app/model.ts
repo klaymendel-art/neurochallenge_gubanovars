@@ -27,17 +27,30 @@ export type Pet = {
   photo: string | null;
   documents: Doc[];
   weightsKg: Record<string, number>;
+  weightRange?: [number, number] | null;
   allergies?: string;
   conditions?: string;
   months?: string;
   estimatedOn?: string;
 };
 export type Data = {
+  revision?: string;
   activePetId: string;
   pets: Pet[];
   custom: Record<string, string[]>;
 };
 export const blank: Data = { activePetId: "", pets: [], custom: {} };
+export function demoRanges(data: Data): Data {
+  const examples = demo.pets.map((p) => p.id);
+  return {
+    ...data,
+    pets: data.pets.map((p) => {
+      const index = examples.indexOf(p.id);
+      if (index < 0 || p.weightRange !== undefined) return p;
+      return { ...p, weightRange: index === 0 ? [8, 8.5] : [4.3, 4.7] };
+    }),
+  };
+}
 export function sample(): Data {
   const data = structuredClone(demo) as unknown as Data;
   data.custom = {};
