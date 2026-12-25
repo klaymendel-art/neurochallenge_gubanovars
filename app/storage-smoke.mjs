@@ -60,13 +60,12 @@ try {
       await page.locator(".list .doc").first().click();
       await page.locator(".viewer img").waitFor();
       await click("Назад");
-      await click("Демоверсия");
+      await click("Выйти из демо");
     }
     await create("Тест");
     if (scenario === "blocked") {
-      await click("Настройки");
-      await click("Посмотреть демоверсию");
-      await click("Демоверсия");
+      await click("Демо");
+      await click("Выйти из демо");
       await page.getByText("Тест", { exact: true }).waitFor();
     } else if (scenario === "recovery" || scenario === "conflict") {
       await page.evaluate(() => {
@@ -96,13 +95,11 @@ try {
           .getByText("Ограниченное сохранение", { exact: true })
           .waitFor();
         await click("Добавить документ");
-        await page
-          .locator("input[type=file]")
-          .setInputFiles({
-            name: "photo.png",
-            mimeType: "image/png",
-            buffer: await page.screenshot(),
-          });
+        await page.locator("input[type=file]").setInputFiles({
+          name: "photo.png",
+          mimeType: "image/png",
+          buffer: await page.screenshot(),
+        });
         await page.locator("select").selectOption({ label: "Анализы" });
         await click("Добавить");
         await page.locator(".list .doc").first().waitFor();

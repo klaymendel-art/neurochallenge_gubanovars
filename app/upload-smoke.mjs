@@ -60,16 +60,18 @@ for (const engine of [chromium, firefox]) {
         await file("test_2024-03-16.txt");
         assert.equal(await date.inputValue(), "2024-03-11");
         await page.locator("select").selectOption({ label: "Анализы" });
+        await page.locator(".optional summary").click();
         await clinic.fill(place);
         assert.deepEqual(await options("doctors"), []);
         await doctor.fill(name);
         await click("Добавить");
-        await page.getByText("Документ добавлен в медкарту").waitFor();
+        await page.getByText("Документ добавлен").waitFor();
         await page.reload();
       }
       await click("Добавить документ");
       assert.deepEqual(await options("clinics"), ["Кот", "Лис"]);
       assert.deepEqual(await options("doctors"), ["Иванов", "Петров"]);
+      await page.locator(".optional summary").click();
       await clinic.fill(" лИС ");
       assert.deepEqual(await options("doctors"), ["Иванов"]);
       await clinic.fill("Кот");

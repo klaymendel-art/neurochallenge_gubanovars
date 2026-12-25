@@ -25,6 +25,8 @@ export type Pet = {
   sex: string;
   birthDate: string;
   photo: string | null;
+  otherPhotos?: string[];
+  hidePortrait?: boolean;
   documents: Doc[];
   weightsKg: Record<string, number>;
   weightRange?: [number, number] | null;

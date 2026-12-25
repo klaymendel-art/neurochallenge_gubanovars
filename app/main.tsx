@@ -1,3 +1,4 @@
+import { ask } from "./confirm";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -5,8 +6,7 @@ import {
   Plus,
   ChevronDown,
   ChevronRight,
-  Dog,
-  Cat,
+  CircleCheck,
   Search,
   SlidersHorizontal,
   Pin,
@@ -14,7 +14,7 @@ import {
   Trash2,
   Undo2,
   Weight,
-  Settings2,
+  CirclePlay,
   FileText,
   Stethoscope,
   Syringe,
@@ -24,7 +24,6 @@ import {
   HeartPulse,
   Folder,
   ArrowRight,
-  ShieldCheck,
   Download,
   X,
 } from "lucide-react";
@@ -47,6 +46,7 @@ import {
 } from "./model";
 import { Dialog, RecordForm, Profile, Required, requiredText } from "./forms";
 import { WeightPanel, kg, numericDate } from "./WeightPanel";
+import { Avatar } from "./PetPhotos";
 import Viewer from "./viewer";
 import Backup from "./BackupPanel";
 import {
@@ -72,16 +72,85 @@ const icons = [
   FileText,
   Folder,
 ];
-function Avatar({ p }: { p: Pet }) {
-  const Icon =
-    p.species === "Кошка" ? Cat : p.species === "Собака" ? Dog : PawPrint;
-  return (
-    <span className="avatar">
-      {p.photo ? <img alt="" src={p.photo} /> : <Icon />}
-    </span>
-  );
+function subcategories(cat: string, custom: Data["custom"]) {
+  return [...new Set([...(cats[cat] || []), ...(custom[cat] || [])])];
 }
 const emptyFilters = { q: "", cat: "", sub: "", from: "", to: "" };
+function FilterPanel({
+  filter,
+  custom,
+  apply,
+}: {
+  filter: typeof emptyFilters;
+  custom: Data["custom"];
+  apply: (f: typeof emptyFilters) => void;
+}) {
+  const [draft, set] = useState(filter);
+  const { cat, sub, from, to } = draft;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        apply(draft);
+      }}
+    >
+      <label>
+        Категория
+        <select
+          value={cat}
+          onChange={(e) => set({ ...draft, cat: e.target.value, sub: "" })}
+        >
+          <option value="">Все категории</option>
+          {Object.keys(cats).map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+      {cat && (
+        <label>
+          Подкатегория
+          <select
+            value={sub}
+            onChange={(e) => set({ ...draft, sub: e.target.value })}
+          >
+            <option value="">Все типы</option>
+            {subcategories(cat, custom).map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="dates">
+        <label>
+          С
+          <input
+            type="date"
+            value={from}
+            max={to}
+            onChange={(e) => set({ ...draft, from: e.target.value })}
+          />
+        </label>
+        <label>
+          По
+          <input
+            type="date"
+            value={to}
+            min={from}
+            onChange={(e) => set({ ...draft, to: e.target.value })}
+          />
+        </label>
+      </div>
+      <button className="primary">Показать</button>
+      <button
+        type="button"
+        className="accent"
+        onClick={() => set({ ...emptyFilters, q: filter.q })}
+      >
+        Очистить фильтры
+      </button>
+    </form>
+  );
+}
 function App() {
   const [data, D] = useState<Data>(blank),
     [demo, B] = useState(false),
@@ -90,7 +159,9 @@ function App() {
     [id, I] = useState(""),
     [viewer, V] = useState(false),
     [filter, F] = useState(emptyFilters),
+    [expanded, setExpanded] = useState(false),
     [note, T] = useState(""),
+    [noticePanel, setNoticePanel] = useState(""),
     [undo, U] = useState(""),
     [fault, E] = useState(""),
     [storage, setStorage] = useState<StorageMode>("normal"),
@@ -107,13 +178,15 @@ function App() {
   const timer = useRef(0);
   const p = data.pets.find((x) => x.id === data.activePetId),
     doc = p?.documents.find((x) => x.id === id);
-  function toast(s: string, key = "") {
+  function toast(s: string, key = "", scope = "") {
+    setNoticePanel(scope);
     T(s);
     U(key);
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => T(""), 4500);
+    timer.current = window.setTimeout(() => T(""), key ? 5500 : 3000);
   }
   function reset() {
+    setExpanded(false);
     F(emptyFilters);
     L("");
     I("");
@@ -178,14 +251,7 @@ function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
-  useEffect(() => {
-    function esc(e: KeyboardEvent) {
-      if (e.key === "Escape" && !panel) V(false);
-    }
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [panel]);
-  async function commit(next: Data) {
+  async function commit(next: Data, preserveOnFailure = false) {
     try {
       await write(next, demo, storage);
       if (temporary) drafts.current.set(demo, next);
@@ -193,11 +259,16 @@ function App() {
       E("");
       return true;
     } catch (error) {
+      T("");
       if (
         error instanceof DOMException &&
         error.name === "QuotaExceededError"
       ) {
         E(t.common.storageError);
+        return false;
+      }
+      if (preserveOnFailure) {
+        E("Не удалось заменить файл. Прежнее вложение осталось в записи.");
         return false;
       }
       E("Не удалось записать изменения. Данные в этой вкладке временные.");
@@ -207,44 +278,105 @@ function App() {
       return false;
     }
   }
-  function update(pet: Pet, custom = data.custom) {
-    return commit({
-      ...data,
-      custom,
-      pets: data.pets.map((x) => (x.id === pet.id ? pet : x)),
-    });
+  function update(pet: Pet, custom = data.custom, preserveOnFailure = false) {
+    return commit(
+      {
+        ...data,
+        custom,
+        pets: data.pets.map((x) => (x.id === pet.id ? pet : x)),
+      },
+      preserveOnFailure,
+    );
   }
-  function replace(d: Doc) {
-    return update({
-      ...p!,
-      documents: p!.documents.map((x) => (x.id === d.id ? d : x)),
-    });
+  function replace(d: Doc, preserveOnFailure = false) {
+    return update(
+      {
+        ...p!,
+        documents: p!.documents.map((x) => (x.id === d.id ? d : x)),
+      },
+      data.custom,
+      preserveOnFailure,
+    );
   }
   function show(d: Doc) {
     I(d.id);
     V(true);
   }
-  function trash(d: Doc) {
-    if (!confirm(t.trash.confirm + " " + t.trash.hint)) return;
+  async function trash(d: Doc) {
+    if (
+      !(await ask(
+        "Переместить «" + d.title + "» в корзину?",
+        t.trash.hint,
+        "В корзину",
+      ))
+    )
+      return;
     replace({ ...d, deletedAt: today(), pinned: false }).then((ok) => {
       if (ok) {
-        reset();
+        L("");
+        V(false);
+        I("");
+        if (p!.documents.filter((x) => !x.deletedAt).length === 1)
+          F(emptyFilters);
         toast(t.trash.moved, d.id);
       }
     });
   }
   function restore(d: Doc) {
     replace({ ...d, deletedAt: undefined }).then((ok) => {
-      if (ok) toast(t.trash.restored);
+      if (ok) toast(t.trash.restored, "", panel);
     });
   }
-  function removeForever(key?: string) {
-    if (confirm(key ? t.trash.eraseConfirm : t.trash.clearConfirm))
+  async function restoreAll() {
+    if (
+      !p ||
+      !deleted.length ||
+      !(await ask(
+        "Восстановить все документы?",
+        "В медицинскую историю питомца «" +
+          p.name +
+          "» вернутся все документы из корзины. Всего — " +
+          deleted.length +
+          ".",
+        "Восстановить всё",
+      ))
+    )
+      return;
+    if (
+      await update({
+        ...p,
+        documents: p.documents.map((x) =>
+          x.deletedAt ? { ...x, deletedAt: undefined } : x,
+        ),
+      })
+    )
+      toast("Все документы восстановлены", "", "trash");
+  }
+  async function removeForever(key?: string) {
+    if (
+      await ask(
+        key
+          ? "Удалить «" +
+              deleted.find((x) => x.id === key)?.title +
+              "» навсегда?"
+          : "Очистить корзину питомца «" + p!.name + "»?",
+        key ? t.trash.eraseConfirm : t.trash.clearConfirm,
+        key ? "Удалить навсегда" : "Очистить корзину",
+        true,
+      )
+    )
       update({
         ...p!,
         documents: p!.documents.filter((x) =>
           key ? x.id !== key : !x.deletedAt,
         ),
+      }).then((ok) => {
+        if (ok)
+          toast(
+            key ? "Документ удалён навсегда" : "Корзина очищена",
+            "",
+            "trash",
+          );
       });
   }
   const { q, cat, sub, from, to } = filter;
@@ -263,6 +395,21 @@ function App() {
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
+  const emptyState = !all.length
+    ? [t.history.emptyTitle, t.history.emptyHint]
+    : cat && !sub && !q.trim() && !from && !to
+      ? [t.history.noCategory, "Добавьте первый документ в эту категорию."]
+      : q.trim() && !cat && !from && !to
+        ? [
+            t.history.noResults,
+            "Попробуйте другое название или проверьте написание.",
+          ]
+        : [
+            "Нет подходящих документов",
+            q.trim()
+              ? "Измените запрос или сбросьте фильтры."
+              : "Измените период или сбросьте фильтры.",
+          ];
   const pins = visible.filter((x) => x.pinned);
   const weights = Object.entries(p?.weightsKg || {}).sort(([a], [b]) =>
     b.localeCompare(a),
@@ -284,38 +431,42 @@ function App() {
               {x.clinic && <span>{x.clinic}</span>}
             </small>
           </span>
-          <small className="format">
-            {x.example
-              ? "Демо"
-              : x.file?.name.split(".").pop()?.slice(0, 6).toUpperCase()}
-          </small>
+          {!x.example && (
+            <small className="format">
+              {x.file?.name.split(".").pop()?.slice(0, 6).toUpperCase()}
+            </small>
+          )}
         </button>
         <button
           className={x.pinned ? "accent" : "dim"}
           aria-label={x.pinned ? "Открепить" : "Закрепить"}
-          onClick={() => replace({ ...x, pinned: !x.pinned })}
+          title={x.pinned ? "Открепить" : "Закрепить"}
+          onClick={async () => {
+            if (await replace({ ...x, pinned: !x.pinned }))
+              toast(x.pinned ? "Документ откреплён" : "Документ закреплён");
+          }}
         >
           <Action size={17} />
         </button>
-        <button className="arrow" aria-label="Открыть" onClick={() => show(x)}>
-          <ChevronRight size={19} />
+        <button
+          className="trash-doc"
+          aria-label={"Переместить в корзину «" + x.title + "»"}
+          title="Переместить в корзину"
+          onClick={() => trash(x)}
+        >
+          <Trash2 size={17} />
         </button>
       </div>
     );
   }
   if (!ready) return <p>Открываем Pawsport…</p>;
   return (
-    <div inert={checking}>
+    <div className="app-shell" inert={checking}>
       <header>
         <div className="brand">
           <PawPrint fill="currentColor" />
           {t.appName}
         </div>
-        {demo && (
-          <button className="tag" onClick={() => load(false)}>
-            Демоверсия <X size={15} />
-          </button>
-        )}
         <div className="grow" />
         <button
           className="utility"
@@ -337,8 +488,22 @@ function App() {
               <Trash2 size={20} />
               Корзина
             </button>
-            <button aria-label="Настройки" onClick={() => L("settings")}>
-              <Settings2 />
+            <button
+              className={demo ? "tag demo-switch" : "utility demo-switch"}
+              title={demo ? t.welcome.exitDemo : t.welcome.demo}
+              onClick={() => load(!demo)}
+            >
+              {demo ? (
+                <>
+                  <X size={17} />
+                  Выйти из демо
+                </>
+              ) : (
+                <>
+                  <CirclePlay size={20} />
+                  Демо
+                </>
+              )}
             </button>
           </>
         )}
@@ -397,9 +562,8 @@ function App() {
             <img src={hero} alt="Лисёнок, спаниель и кошка с медкартой" />
           </div>
           <div className="intro">
-            <span className="eyebrow">Медкарта питомца</span>
-            <h1>Давайте познакомимся с вашим питомцем</h1>
-            <p>{t.welcome.hint}</p>
+            <h1>{t.welcome.title}</h1>
+            <p>{t.welcome.benefit}</p>
             <button className="primary" onClick={() => L("new")}>
               <Plus />
               {t.welcome.start}
@@ -416,7 +580,9 @@ function App() {
             <section className="summary">
               <button className="pet" onClick={() => L("pets")}>
                 <Avatar p={p} />
-                <strong>{p.name}</strong>
+                <strong className={p.name.length > 9 ? "long-name" : undefined}>
+                  {p.name}
+                </strong>
                 <ChevronDown />
               </button>
               <p>
@@ -463,62 +629,104 @@ function App() {
                 Добавить документ
               </button>
             </div>
-            <div className="flex searchbar">
-              <div className="search">
-                <Search size={21} />
-                <input
-                  aria-label="Поиск по документам"
-                  type="search"
-                  placeholder={t.history.search}
-                  value={q}
-                  onChange={(e) => F({ ...filter, q: e.target.value })}
-                />
-              </div>
-              <button
-                className={"period " + (from || to ? "selected" : "")}
-                aria-label="Период"
-                onClick={() => L("period")}
-              >
-                <SlidersHorizontal size={20} />
-              </button>
-            </div>
-            <div className="chips">
-              {["", ...Object.keys(cats)].map((c) => (
-                <button
-                  key={c}
-                  className={cat === c ? "selected" : ""}
-                  onClick={() => F({ ...filter, cat: c, sub: "" })}
-                >
-                  {c || "Все"}
-                </button>
-              ))}
-            </div>
-            {cat && (
-              <div className="chips sub">
-                {[
-                  "",
-                  ...new Set([...cats[cat], ...(data.custom[cat] || [])]),
-                ].map((s) => (
+            {all.length > 0 && (
+              <>
+                <div className="flex searchbar">
+                  <div className="search">
+                    <Search size={21} />
+                    <input
+                      aria-label="Поиск по документам"
+                      type="search"
+                      placeholder={t.history.search}
+                      value={q}
+                      onChange={(e) => F({ ...filter, q: e.target.value })}
+                    />
+                  </div>
                   <button
-                    key={s}
-                    className={sub === s ? "selected" : ""}
-                    onClick={() => F({ ...filter, sub: s })}
+                    className={
+                      "period " + (cat || from || to ? "filtered" : "")
+                    }
+                    aria-label="Фильтры"
+                    title="Категория, подкатегория и период"
+                    onClick={() => L("filters")}
                   >
-                    {s || "Все типы"}
+                    <SlidersHorizontal size={18} />
+                    <span>Фильтры</span>
                   </button>
-                ))}
-              </div>
-            )}
-            {(q || cat || from || to) && (
-              <div className="flex">
-                <small>
-                  {from && "С " + date(from)} {to && "по " + date(to)}{" "}
-                  {(from || to) && <br />}Найдено {visible.length}
-                </small>
-                <button className="accent" onClick={() => F(emptyFilters)}>
-                  Сбросить всё
-                </button>
-              </div>
+                </div>
+                <div className={"chips quick" + (expanded ? " expanded" : "")}>
+                  {Array.from(
+                    new Set([
+                      "",
+                      cat,
+                      ...(expanded
+                        ? Object.keys(cats)
+                        : ["Анализы", "Обследования", "Приёмы"]),
+                    ]),
+                  ).map((c) => (
+                    <button
+                      key={c}
+                      aria-pressed={cat === c}
+                      className={cat === c ? "selected" : ""}
+                      onClick={() => {
+                        F({ ...filter, cat: c === cat ? "" : c, sub: "" });
+                        setExpanded(false);
+                      }}
+                    >
+                      {c || "Все"}
+                      {c && c === cat && <X size={14} />}
+                    </button>
+                  ))}
+                  <button
+                    aria-expanded={expanded}
+                    onClick={() => setExpanded(!expanded)}
+                  >
+                    {expanded ? "Свернуть" : "Ещё"} <ChevronDown size={14} />
+                  </button>
+                </div>
+                {(q || cat || from || to) && (
+                  <div className="applied">
+                    {cat && (
+                      <div className="sub-picker">
+                        <select
+                          aria-label="Подкатегория"
+                          value={sub}
+                          onChange={(e) =>
+                            F({ ...filter, sub: e.target.value })
+                          }
+                        >
+                          <option value="">Все подкатегории</option>
+                          {subcategories(cat, data.custom).map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                        {sub && (
+                          <button
+                            aria-label="Убрать подкатегорию"
+                            onClick={() => F({ ...filter, sub: "" })}
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {(from || to) && (
+                      <button
+                        aria-label="Убрать период"
+                        onClick={() => F({ ...filter, from: "", to: "" })}
+                      >
+                        {from && "С " + numericDate(from)}{" "}
+                        {to && "по " + numericDate(to)}
+                        <X size={14} />
+                      </button>
+                    )}
+                    <small role="status">Найдено {visible.length}</small>
+                    <button className="accent" onClick={() => F(emptyFilters)}>
+                      Сбросить всё
+                    </button>
+                  </div>
+                )}
+              </>
             )}
             {pins.length > 0 && (
               <details className="pins">
@@ -528,13 +736,12 @@ function App() {
             )}
             {!visible.length && (
               <div className="empty">
-                <img src={hero} alt="" />
-                <h2>{all.length ? "Ничего не нашли" : t.history.emptyTitle}</h2>
-                <p>
-                  {all.length
-                    ? "Измените запрос или сбросьте фильтры."
-                    : t.history.emptyHint}
-                </p>
+                <div
+                  className={all.length ? "fox find" : "fox"}
+                  aria-hidden="true"
+                />
+                <h2>{emptyState[0]}</h2>
+                <p>{emptyState[1]}</p>
               </div>
             )}
             {[...new Set(visible.map((x) => month(x.date)))].map((m) => (
@@ -549,7 +756,15 @@ function App() {
         </main>
       )}
       {viewer && doc && p && (
-        <Viewer p={p} d={doc} close={() => V(false)} edit={() => L("edit")} />
+        <Viewer
+          p={p}
+          d={doc}
+          remove={() => trash(doc)}
+          temporary={temporary}
+          swap={(file) => replace({ ...doc, example: false, file }, true)}
+          close={() => V(false)}
+          edit={() => L("edit")}
+        />
       )}
       {panel && (
         <Dialog
@@ -561,13 +776,13 @@ function App() {
                 new: "Добавить питомца",
                 pets: "Мои питомцы",
                 profile: "Профиль питомца",
-                period: "Период",
+                filters: "Фильтры",
                 weight: "Вес питомца",
-                settings: "Настройки",
+
                 backup: t.backup.title,
                 trash: "Корзина",
                 add: "Добавить документ",
-                edit: "О документе",
+                edit: t.document.info,
               } as Record<string, string>
             )[panel]
           }
@@ -618,10 +833,13 @@ function App() {
                       },
                     ],
                   })
-                )
+                ) {
                   reset();
+                  toast("Профиль создан");
+                }
               }}
             >
+              <div>{t.welcome.hint}</div>
               <label>
                 Кличка
                 <Required />
@@ -635,7 +853,9 @@ function App() {
                 />
                 <small className="field-error">Введите кличку питомца.</small>
               </label>
-              <small>{notice}</small>
+              <small>
+                {notice} {storage === "normal" && t.backup.tip}
+              </small>
               <button className="primary">Готово</button>
             </form>
           )}
@@ -670,44 +890,40 @@ function App() {
             <Profile
               pets={data.pets}
               pet={p}
-              save={(x) => update(x).then((ok) => ok && L(""))}
+              save={async (x) => {
+                if (await update(x)) {
+                  L("");
+                  toast("Профиль сохранён");
+                }
+              }}
             />
           )}
           {panel === "weight" && p && (
             <WeightPanel
               pet={p}
               rows={weights}
-              save={update}
+              save={async (x) => {
+                const ok = await update(x);
+                if (ok)
+                  toast(
+                    "Данные сохранены",
+                    "",
+                    x.weightsKg === p.weightsKg ? "weight" : "",
+                  );
+                return ok;
+              }}
               close={() => L("")}
             />
           )}
-          {panel === "period" && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
+          {panel === "filters" && (
+            <FilterPanel
+              filter={filter}
+              custom={data.custom}
+              apply={(next) => {
+                F(next);
                 L("");
               }}
-            >
-              <label>
-                С
-                <input
-                  type="date"
-                  value={from}
-                  max={to}
-                  onChange={(e) => F({ ...filter, from: e.target.value })}
-                />
-              </label>
-              <label>
-                По
-                <input
-                  type="date"
-                  min={from}
-                  value={to}
-                  onChange={(e) => F({ ...filter, to: e.target.value })}
-                />
-              </label>
-              <button className="primary">Показать</button>
-            </form>
+            />
           )}
           {(panel === "add" || panel === "edit") && p && (
             <RecordForm
@@ -764,31 +980,50 @@ function App() {
                       </button>
                     </div>
                   ))}
-                  <button className="danger" onClick={() => removeForever()}>
-                    Очистить корзину
-                  </button>
+                  <div className="trash-actions">
+                    <button className="secondary" onClick={restoreAll}>
+                      <Undo2 size={18} />
+                      Восстановить всё
+                    </button>
+                    <button className="danger" onClick={() => removeForever()}>
+                      Очистить корзину
+                    </button>
+                  </div>
                 </>
               ) : (
-                <p>Корзина пуста</p>
+                <div className="empty">
+                  <div className="fox sleep" aria-hidden="true" />
+                  <p>Корзина пуста</p>
+                </div>
               )}
             </>
           )}
-          {panel === "settings" && (
-            <>
-              <p>
-                <ShieldCheck /> {notice}
-              </p>
-              <button className="secondary" onClick={() => load(!demo)}>
-                {demo ? t.welcome.exitDemo : t.welcome.demo}
-              </button>
-            </>
+          {note && noticePanel === panel && !fault && (
+            <div
+              role="status"
+              key={timer.current}
+              className={temporary ? "temporary-banner" : "saved-banner"}
+            >
+              {note}
+              {temporary ? " (только в этой вкладке)" : ""}
+            </div>
           )}
           {fault && <p className="danger">{fault}</p>}
         </Dialog>
       )}
-      {note && !panel && (
-        <div role="status" className="toast">
-          {note}
+      {note && !noticePanel && !panel && !fault && (
+        <div
+          role="status"
+          key={timer.current}
+          className={"toast " + (undo ? "undo" : temporary ? "" : "success")}
+        >
+          {!temporary && !undo && <CircleCheck size={20} />}
+          <span>
+            {note}
+            {temporary && !note.includes("вкладку")
+              ? " (только в этой вкладке)"
+              : ""}
+          </span>
           {undo && (
             <button
               onClick={() => {

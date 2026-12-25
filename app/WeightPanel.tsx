@@ -1,3 +1,4 @@
+import { ask } from "./confirm";
 import { useState } from "react";
 import { ChartLine } from "lucide-react";
 import { Required } from "./forms";
@@ -246,19 +247,27 @@ export function WeightPanel({
             onClick={() => showChart(!chart)}
           >
             <ChartLine size={19} />
-            {chart ? "Скрыть график" : "Посмотреть динамику"}
+            {chart ? "Скрыть график" : "Динамика веса"}
           </button>
           {chart && <Trend rows={rows} range={range} />}
         </>
       )}
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget),
             day = String(f.get("date"));
           if (
             pet.weightsKg[day] &&
-            !confirm("Заменить измерение за " + numericDate(day) + "?")
+            !(await ask(
+              "Заменить измерение за " + numericDate(day) + "?",
+              "Вместо " +
+                kg(pet.weightsKg[day]) +
+                " в истории будет " +
+                kg(Number(f.get("kg"))) +
+                ".",
+              "Заменить вес",
+            ))
           )
             return;
           void submit(

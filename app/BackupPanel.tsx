@@ -138,6 +138,12 @@ export default function Backup({
       )}
       {!preview || !result ? (
         <>
+          {storage === "normal" && !demo && (
+            <div className="storage-tip">
+              <strong>{t.backup.notice}</strong>
+              <small>{t.backup.tip}</small>
+            </div>
+          )}
           {hasData && (
             <>
               <Summary title="Все питомцы в этой карте" data={data} />
@@ -149,6 +155,12 @@ export default function Backup({
                 <Download size={20} />
                 Скачать копию
               </button>
+              {saved && (
+                <div className="copy-done">
+                  <div aria-hidden="true" className="fox archive" />
+                  <strong>{t.backup.ready}</strong>
+                </div>
+              )}
               <small role="status">
                 {last
                   ? t.backup.lastExport.replace("{date}", when(last))

@@ -68,7 +68,7 @@ for (const engine of [chromium, firefox]) {
         f.requestSubmit();
         f.requestSubmit();
       });
-      await see("Документ добавлен в медкарту");
+      await see("Документ добавлен");
       assert.equal(await loc(".list .doc").count(), 1);
       await click("Профиль питомца");
       await loc("input[type=file]").setInputFiles({
@@ -107,19 +107,18 @@ for (const engine of [chromium, firefox]) {
         "20.02.2025",
         "11.01.2025",
       ]);
-      await click("Посмотреть динамику");
+      await click("Динамика веса");
       assert.equal(await loc(".trend circle").count(), 2);
       await shot("weights");
       await loc("[name=kg]").fill("6");
       await loc("[name=date]").fill("2025-02-20");
-      page.once("dialog", (d) => d.dismiss());
       await click("Обновить вес");
+      await loc(".confirmation .secondary").click();
       await page.reload();
       await loc(".weight").click();
       await see(/Выше диапазона на 0,3/);
       await click("Закрыть");
-      await click("Настройки");
-      await click("Посмотреть демоверсию");
+      await click("Демо");
       await loc(".summary .pet").click();
       const row = loc(".pet-choice").last();
       const box = await row.boundingBox();
@@ -135,7 +134,7 @@ for (const engine of [chromium, firefox]) {
       await loc(".summary").getByText("Буся").waitFor();
       await loc(".weight").click();
       await see(/Выше диапазона на 0,1/);
-      await click("Посмотреть динамику");
+      await click("Динамика веса");
       assert.deepEqual(errors, []);
       await page.close();
       console.log(engine.name(), path, "validation PASS");

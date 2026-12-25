@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, ReactNode } from "react";
-import { X, Paperclip, Trash2, Plus } from "lucide-react";
-import { t, cats, today, Doc, Pet, asURL } from "./model";
+import { X, ChevronDown, Paperclip, Trash2, Plus } from "lucide-react";
+import { PetPhotos } from "./PetPhotos";
+import { t, cats, today, Doc, Pet } from "./model";
 import dict from "../stage-2/context/pets.json";
 export function Required() {
   return (
@@ -170,6 +171,143 @@ function HealthTags({
     </section>
   );
 }
+function Choice({
+  id,
+  label,
+  value,
+  options,
+  change,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: string[];
+  change: (value: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, filter] = useState("");
+  const [active, highlight] = useState(-1);
+  const [above, flip] = useState(false);
+  const items = options.filter((x) =>
+    x.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  function show(text = "") {
+    const el = input.current!;
+    const box = el.getBoundingClientRect();
+    const bounds = el.closest("dialog")!.getBoundingClientRect();
+    flip(
+      bounds.bottom - box.bottom < 210 &&
+        box.top - bounds.top > bounds.bottom - box.bottom,
+    );
+    filter(text);
+    highlight(-1);
+    setOpen(true);
+  }
+  function pick(item: string) {
+    change(item);
+    setOpen(false);
+  }
+  const visible = open && items.length > 0;
+  return (
+    <div className="choice">
+      <label htmlFor={id}>{label}</label>
+      <div className="choice-control">
+        <input
+          id={id}
+          name={id}
+          ref={input}
+          role="combobox"
+          autoComplete="off"
+          aria-expanded={visible}
+          aria-controls={id + "-list"}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            visible && active >= 0 ? id + "-" + active : undefined
+          }
+          value={value}
+          placeholder={id === "subs" ? "Выберите или введите свою" : undefined}
+          onFocus={(e) => {
+            e.currentTarget.select();
+            show();
+          }}
+          onClick={() => show()}
+          onBlur={() => setOpen(false)}
+          onChange={(e) => {
+            show(e.target.value);
+            change(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && open) {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+            }
+            if (e.key === "Enter" && visible) {
+              e.preventDefault();
+              if (active >= 0) pick(items[active]);
+              else setOpen(false);
+            }
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              if (!visible) {
+                show();
+                return;
+              }
+              const i =
+                e.key === "ArrowDown"
+                  ? (active + 1) % items.length
+                  : active <= 0
+                    ? items.length - 1
+                    : active - 1;
+              highlight(i);
+              document
+                .getElementById(id + "-" + i)
+                ?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={"Все варианты поля «" + label + "»"}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (visible && !query) setOpen(false);
+            else {
+              input.current?.focus();
+              show();
+            }
+          }}
+        >
+          <ChevronDown size={18} />
+        </button>
+        {visible && (
+          <div
+            role="listbox"
+            aria-label={label}
+            id={id + "-list"}
+            className={above ? "above" : ""}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {items.map((item, i) => (
+              <div
+                key={item}
+                role="option"
+                aria-selected={value === item}
+                className={i === active ? "highlight" : ""}
+                id={id + "-" + i}
+                onClick={() => pick(item)}
+              >
+                {item}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 export function Profile({
   pet,
   pets,
@@ -179,14 +317,26 @@ export function Profile({
   pets: Pet[];
   save: (p: Pet) => void;
 }) {
-  const [photoError, setPhotoError] = useState("");
   const [reading, setReading] = useState(false);
   const [p, A] = useState(pet),
     [est, B] = useState(!!pet.estimatedOn);
+  function setField(key: keyof Pet, value: string) {
+    A((current) => ({ ...current, [key]: value }));
+  }
   function field(
     key: "name" | "species" | "breed" | "sex",
     choices?: string[],
   ) {
+    if (choices)
+      return (
+        <Choice
+          id={key}
+          label={t.profile[key]}
+          value={p[key] || ""}
+          options={choices}
+          change={(v) => setField(key, v)}
+        />
+      );
     return (
       <label>
         {t.profile[key]}
@@ -198,16 +348,8 @@ export function Profile({
           }
           required={key === "name"}
           value={p[key] || ""}
-          list={key}
-          onChange={(e) => A({ ...p, [key]: e.target.value })}
+          onChange={(e) => setField(key, e.target.value)}
         />
-        {choices && (
-          <datalist id={key}>
-            {choices.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </datalist>
-        )}
       </label>
     );
   }
@@ -215,7 +357,7 @@ export function Profile({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!p.name.trim()) return;
+        if (reading || !p.name.trim()) return;
         const draft = new FormData(e.currentTarget);
         save({
           ...p,
@@ -240,41 +382,12 @@ export function Profile({
       }}
     >
       {field("name")}
-      <label>
-        {t.profile.photo}
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            setReading(true);
-            setPhotoError("");
-            try {
-              if (!["image/jpeg", "image/webp", "image/png"].includes(f.type))
-                throw new Error();
-              const photo = await asURL(f);
-              const image = new Image();
-              image.src = photo;
-              await image.decode();
-              A((v) => ({ ...v, photo }));
-            } catch {
-              e.target.value = "";
-              setPhotoError(
-                "Не удалось открыть фото. Выберите изображение JPEG, PNG или WebP.",
-              );
-            } finally {
-              setReading(false);
-            }
-          }}
-          disabled={reading}
-        />
-        {photoError && (
-          <small className="danger" role="alert">
-            {photoError}
-          </small>
-        )}
-      </label>
+      <PetPhotos
+        p={p}
+        reading={reading}
+        setReading={setReading}
+        change={(patch) => A((current) => ({ ...current, ...patch }))}
+      />
       {field(
         "species",
         dict.species.map((s) => s.name),
@@ -297,7 +410,7 @@ export function Profile({
             type="number"
             min="0"
             value={p.months || ""}
-            onChange={(e) => A({ ...p, months: e.target.value })}
+            onChange={(e) => setField("months", e.target.value)}
           />
         </label>
       ) : (
@@ -307,7 +420,7 @@ export function Profile({
             type="date"
             max={today()}
             value={p.birthDate}
-            onChange={(e) => A({ ...p, birthDate: e.target.value })}
+            onChange={(e) => setField("birthDate", e.target.value)}
           />
         </label>
       )}
@@ -324,7 +437,7 @@ export function Profile({
         />
       ))}
       <button className="primary" disabled={reading}>
-        Готово
+        {t.profile.done}
       </button>
     </form>
   );
@@ -387,6 +500,11 @@ export function RecordForm({
   );
   const [manual, M] = useState(!!doc),
     [status, S] = useState("");
+  useEffect(() => {
+    if (status !== t.document.saved) return;
+    const timer = window.setTimeout(() => S(""), 2800);
+    return () => clearTimeout(timer);
+  }, [status]);
   const [dragging, setDragging] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -452,7 +570,7 @@ export function RecordForm({
   }
   return (
     <form
-      className={doc ? "attempted" : undefined}
+      className={doc ? "attempted record" : "record"}
       onSubmit={(e) => {
         e.preventDefault();
         if (!doc && valid && !saving && !uploadError) {
@@ -533,22 +651,15 @@ export function RecordForm({
         <small className="field-error">Выберите категорию документа.</small>
       </label>
       {d.category && (
-        <label>
-          Подкатегория
-          <input
-            list="subs"
-            placeholder="Выберите или введите свою"
-            value={d.subcategory}
-            onChange={(e) => change({ subcategory: e.target.value })}
-          />
-          <datalist id="subs">
-            {[
-              ...new Set([...cats[d.category], ...(custom[d.category] || [])]),
-            ].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </datalist>
-        </label>
+        <Choice
+          id="subs"
+          label="Подкатегория"
+          value={d.subcategory}
+          options={[
+            ...new Set([...cats[d.category], ...(custom[d.category] || [])]),
+          ]}
+          change={(subcategory) => change({ subcategory })}
+        />
       )}
       <label>
         Название документа
@@ -585,44 +696,54 @@ export function RecordForm({
           <small role="status">Дата из названия файла. Проверьте её.</small>
         )}
       </label>
-      <label>
-        Клиника
-        <input
-          autoComplete="off"
-          list={clinics.length ? "clinics" : undefined}
-          value={d.clinic}
-          onChange={(e) => change({ clinic: e.target.value })}
-        />
-        <datalist id="clinics">
-          {clinics.map((v) => (
-            <option key={v} value={v} />
-          ))}
-        </datalist>
-      </label>
-      <label>
-        Врач
-        <input
-          autoComplete="off"
-          list={doctors.length ? "doctors" : undefined}
-          value={d.doctor || ""}
-          onChange={(e) => change({ doctor: e.target.value })}
-        />
-        <datalist id="doctors">
-          {doctors.map((v) => (
-            <option key={v} value={v} />
-          ))}
-        </datalist>
-      </label>
-      <label>
-        Комментарий
-        <textarea
-          value={d.comment || ""}
-          onChange={(e) => change({ comment: e.target.value })}
-        />
-      </label>
+      <details className="optional" open={!!doc}>
+        <summary>Клиника, врач и комментарий</summary>
+        <label>
+          Клиника
+          <input
+            autoComplete="off"
+            list={clinics.length ? "clinics" : undefined}
+            value={d.clinic}
+            onChange={(e) => change({ clinic: e.target.value })}
+          />
+          <datalist id="clinics">
+            {clinics.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
+        </label>
+        <label>
+          Врач
+          <input
+            autoComplete="off"
+            list={doctors.length ? "doctors" : undefined}
+            value={d.doctor || ""}
+            onChange={(e) => change({ doctor: e.target.value })}
+          />
+          <datalist id="doctors">
+            {doctors.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
+        </label>
+        <label>
+          Комментарий
+          <textarea
+            value={d.comment || ""}
+            onChange={(e) => change({ comment: e.target.value })}
+          />
+        </label>
+      </details>
       {doc ? (
         <>
-          <small role="status">
+          <small
+            role="status"
+            className={
+              valid && !temporary && status === t.document.saved
+                ? "saved-banner"
+                : undefined
+            }
+          >
             {!valid
               ? "Изменения не сохранены. Проверьте название и дату."
               : temporary
@@ -635,9 +756,11 @@ export function RecordForm({
           </button>
         </>
       ) : (
-        <button className="primary" disabled={saving}>
-          Добавить
-        </button>
+        <div className="record-submit">
+          <button className="primary" disabled={saving}>
+            Добавить
+          </button>
+        </div>
       )}
     </form>
   );

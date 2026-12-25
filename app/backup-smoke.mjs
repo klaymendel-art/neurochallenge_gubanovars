@@ -15,7 +15,6 @@ for (const engine of [chromium, firefox]) {
       });
       p.setDefaultTimeout(5800);
       p.on("pageerror", (e) => console.log(e.message));
-      p.on("dialog", (d) => d.accept());
       await p.goto(url);
       return p;
     }
@@ -51,7 +50,7 @@ for (const engine of [chromium, firefox]) {
         buffer: content,
       });
       await page.locator("select").selectOption({ label: "Анализы" });
-      await page.locator("[list=subs]").fill(name);
+      await page.locator("[name=subs]").fill(name);
       await click("Добавить");
       await page
         .locator(".list .doc")
@@ -61,8 +60,9 @@ for (const engine of [chromium, firefox]) {
     }
     await add("Удалённый");
     await page.locator(".list .doc").first().click();
-    await click("О документе");
+    await click("Сведения о документе");
     await click("Удалить документ");
+    await click("В корзину");
     await add("Сохранённый");
     await panel();
     const copy = await download("Скачать копию");
@@ -112,8 +112,7 @@ for (const engine of [chromium, firefox]) {
     await page.reload();
     await see("Сохранённый");
     assert.equal(await page.locator(".list .doc").count(), 1);
-    await click("Настройки");
-    await click("Посмотреть демоверсию");
+    await click("Демо");
     await panel();
     await load(copy);
     await see(/Выйдите из демоверсии/);

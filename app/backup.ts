@@ -73,6 +73,9 @@ function check(ok: unknown): asserts ok {
   if (!ok) throw new Error("archive");
 }
 const text = (s: unknown) => typeof s === "string" && !!s.trim();
+const photo = (s: unknown) =>
+  typeof s === "string" &&
+  /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(s);
 const day = (s: string) =>
   typeof s === "string" &&
   /^\d{4}-\d\d-\d\d$/.test(s) &&
@@ -152,13 +155,12 @@ export async function unpack(file: File, demo: boolean) {
         (!p.estimatedOn || day(p.estimatedOn)) &&
         (!p.months || /^\d+$/.test(p.months)),
     );
+    check(p.photo === null || photo(p.photo));
     check(
-      p.photo === null ||
-        (typeof p.photo === "string" &&
-          /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(
-            p.photo,
-          )),
+      p.otherPhotos === undefined ||
+        (Array.isArray(p.otherPhotos) && p.otherPhotos.every(photo)),
     );
+    check(p.hidePortrait === undefined || typeof p.hidePortrait === "boolean");
     check(Array.isArray(p.documents) && record(p.weightsKg));
     const range = p.weightRange;
     if (range != null)

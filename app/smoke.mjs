@@ -44,13 +44,18 @@ try {
   await shot("report");
   await click("Назад");
   await click("Анализы");
-  await click("Биохимия крови");
+  await click("Фильтры");
+  await page
+    .locator("dialog select")
+    .last()
+    .selectOption({ label: "Биохимия крови" });
+  await click("Показать");
   assert.equal(await page.locator(".list .doc").count(), 3);
   await click("Сбросить всё");
   await click("Ричи");
   await click("Буся");
   await page.locator("aside").getByText("Буся").waitFor();
-  await click("Демоверсия");
+  await click("Выйти из демо");
   await click("Добавить питомца");
   await page.getByLabel("Кличка").fill("Тест");
   await click("Готово");
@@ -59,9 +64,9 @@ try {
     .locator("input[type=file]")
     .setInputFiles("test-output/report.png");
   await page.locator("select").selectOption({ label: "Анализы" });
-  await page.locator("input[list=subs]").fill("Тестовый анализ");
+  await page.locator("input[name=subs]").fill("Тестовый анализ");
   await click("Добавить");
-  await page.getByText("Документ добавлен в медкарту").waitFor();
+  await page.getByText("Документ добавлен").waitFor();
   await blood.waitFor();
   await page.reload();
   await blood.click();
@@ -73,18 +78,18 @@ try {
       await shot("failed");
       throw err;
     });
-  await click("О документе");
+  await click("Сведения о документе");
   await page.locator("textarea").fill("Проверено");
-  await page.getByText("Изменения сохранены автоматически").waitFor();
-  page.on("dialog", (d) => d.accept());
+  await page.getByText("Изменения сохранены").waitFor();
   await click("Удалить документ");
+  await click("В корзину");
   await click("Корзина");
   await click("Восстановить");
   await click("Закрыть");
   await blood.waitFor();
   await page.reload();
   await blood.click();
-  await click("О документе");
+  await click("Сведения о документе");
   assert.equal(await page.locator("textarea").inputValue(), "Проверено");
   await click("Закрыть");
   await click("Назад");

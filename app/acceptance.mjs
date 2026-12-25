@@ -29,7 +29,9 @@ try {
     await l(".summary").getByText(name, { exact: true }).waitFor();
   };
   const done = async () => {
-    await click("Готово");
+    await click(
+      (await l(".gallery").count()) ? "Сохранить изменения" : "Готово",
+    );
     await l("dialog").waitFor({ state: "detached" });
   };
   const pet = async (name) => {
@@ -46,7 +48,7 @@ try {
     await click("Добавить документ");
     await l("input[type=file]").setInputFiles(file);
     await l("select").selectOption({ label: "Анализы" });
-    await l("[list=subs]").fill("Контроль");
+    await l("[name=subs]").fill("Контроль");
     const field = page.getByLabel(/Название документа/);
     assert.equal(await field.inputValue(), "Контроль");
     await field.fill(title);
@@ -105,25 +107,25 @@ try {
   await image.click();
   await l(".viewbar").waitFor();
   assert.deepEqual(await download("Скачать оригинал"), photo.buffer);
-  await click("О документе");
+  await click("Сведения о документе");
   await l("textarea").fill("Сверка");
-  await see("Изменения сохранены автоматически");
+  await see("Изменения сохранены");
   await page.reload();
   await row("Фотография").click();
-  await click("О документе");
+  await click("Сведения о документе");
   assert.equal(await l("textarea").inputValue(), "Сверка");
   await click("Закрыть");
   await click("Назад");
   await click("Анализы");
-  await click("Контроль");
-  await click("Период");
+  await click("Фильтры");
+  await l("dialog select").last().selectOption({ label: "Контроль" });
   await l("input[type=date]").first().fill("2023-12-01");
   await l("input[type=date]").last().fill("2023-12-31");
   await click("Показать");
   await l("input[type=search]").fill("сверка");
   assert.equal(await l(".list .doc").count(), 1);
   await l("input[type=search]").fill("Анализ крови");
-  await see("Ничего не нашли");
+  await see("Нет подходящих документов");
   await click("Сбросить всё");
   assert.equal(await l(".list .doc").count(), 2);
   await click("Закрепить");
@@ -192,8 +194,7 @@ try {
   await selectPet("Том");
   assert.equal(await row("Заметка").count(), 0);
   assert.equal(await l(".list .doc").count(), 2);
-  await click("Настройки");
-  await click("Посмотреть демоверсию");
+  await click("Демо");
   await l("header .tag").waitFor();
   if (!url.includes("/private/"))
     await l(".summary").getByText("Ричи", { exact: true }).waitFor();
@@ -209,21 +210,20 @@ try {
     await click("Назад");
   }
   await selectPet("Буся");
-  await click("Демоверсия");
+  await click("Выйти из демо");
   await row("Фотография").waitFor();
   assert.equal(await l(".list .doc").count(), 2);
   console.log("02 viewport only, 04–07 14 tags PASS");
   async function confirmAction(name, accept, pattern) {
-    const message = page.waitForEvent("dialog");
-    const action = click(name);
-    const dialog = await message;
-    assert.match(dialog.message(), pattern);
-    await (accept ? dialog.accept() : dialog.dismiss());
-    await action;
+    await click(name);
+    const modal = l(".confirmation");
+    assert.match(await modal.innerText(), pattern);
+    await modal.locator(accept ? ".primary" : ".secondary").click();
+    await modal.waitFor({ state: "detached" });
   }
   async function trash(name) {
     await row(name).click();
-    await click("О документе");
+    await click("Сведения о документе");
     await confirmAction("Удалить документ", true, /корзину/);
     await see("Отменить");
   }
@@ -236,7 +236,7 @@ try {
   await see("Корзина пуста");
   await click("Закрыть");
   await row("Фотография").click();
-  await click("О документе");
+  await click("Сведения о документе");
   assert.equal(await l("select").inputValue(), "Анализы");
   assert.equal(await l("[type=date]").inputValue(), "2023-12-01");
   await click("Закрыть");

@@ -1,3 +1,4 @@
+import { ask } from "./confirm";
 import { useEffect, useState, useRef } from "react";
 import {
   getDocument,
@@ -7,6 +8,9 @@ import {
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?raw";
 import {
   ArrowLeft,
+  Upload,
+  Trash2,
+  Maximize,
   Download,
   Info,
   Plus,
@@ -18,16 +22,23 @@ import { Doc, Pet, t, example, download } from "./model";
 GlobalWorkerOptions.workerSrc = URL.createObjectURL(
   new Blob([worker], { type: "text/javascript" }),
 );
+let hintSeen = false;
 export default function Viewer({
   p,
   d,
   close,
   edit,
+  swap,
+  remove,
+  temporary,
 }: {
   p: Pet;
   d: Doc;
   close: () => void;
   edit: () => void;
+  swap: (file: File) => Promise<boolean>;
+  remove: () => void;
+  temporary: boolean;
 }) {
   const [file, F] = useState<File>(),
     [src, S] = useState(""),
@@ -36,8 +47,78 @@ export default function Viewer({
     [zoom, Z] = useState(1),
     [hide, H] = useState(false),
     [error, E] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [saved, setSaved] = useState(0);
   useEffect(() => {
+    if (!saved) return;
+    const timeout = window.setTimeout(() => setSaved(0), 3000);
+    return () => clearTimeout(timeout);
+  }, [saved]);
+  async function changeFile(next?: File) {
+    if (!next || saving) return;
+    setSaved(0);
+    setProblem("");
+    if (!next.size) {
+      setProblem("Файл пуст. Выберите другой документ.");
+      return;
+    }
+    if (
+      !(await ask(
+        "Заменить файл?",
+        "Новый файл — " +
+          next.name +
+          "\n\nСведения о документе сохранятся. Старый файл не попадёт в корзину. Если он вам нужен, отмените замену и скачайте оригинал.",
+        "Заменить файл",
+        true,
+      ))
+    )
+      return;
+    setSaving(true);
+    try {
+      if (await swap(next)) setSaved(Date.now());
+      else
+        setProblem(
+          "Не удалось сохранить новый файл. Проверьте свободное место. Прежнее вложение осталось в записи.",
+        );
+    } finally {
+      setSaving(false);
+    }
+  }
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const modal = useRef<HTMLDialogElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    const el = modal.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  useEffect(() => {
+    if (!hide) {
+      setHint(false);
+      return;
+    }
+    paper.current?.focus();
+    if (hintSeen) return;
+    hintSeen = true;
+    setHint(true);
+    const timer = window.setTimeout(() => setHint(false), 3000);
+    return () => clearTimeout(timer);
+  }, [hide]);
+  useEffect(() => {
+    paper.current?.scrollTo(0, 0);
+  }, [page]);
+  useEffect(() => {
+    F(undefined);
+    S("");
+    P(undefined);
+    E(false);
+    N(1);
+    Z(1);
+    paper.current?.scrollTo(0, 0);
     let alive = true,
       url = "",
       dispose = () => {};
@@ -67,7 +148,7 @@ export default function Viewer({
       dispose();
       if (url) URL.revokeObjectURL(url);
     };
-  }, []);
+  }, [d.file, d.example]);
   useEffect(() => {
     if (!pdf) return;
     let active = true,
@@ -93,8 +174,33 @@ export default function Viewer({
     };
   }, [pdf, page]);
   return (
-    <section className="viewer" role="dialog" aria-label="Просмотр документа">
-      <div className="paper" onClick={() => H(!hide)}>
+    <dialog
+      ref={modal}
+      className={"viewer" + (hide && !error ? " showing" : "")}
+      aria-label="Просмотр документа"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (saving) return;
+        if (hide && !error) {
+          H(false);
+          requestAnimationFrame(() => toggle.current?.focus());
+        } else close();
+      }}
+    >
+      <div
+        className="paper"
+        ref={paper}
+        tabIndex={0}
+        role="button"
+        aria-label={hide ? "Вернуть управление" : "Скрыть управление"}
+        onClick={() => !saving && !error && H(!hide)}
+        onKeyDown={(e) => {
+          if (!error && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            H(!hide);
+          }
+        }}
+      >
         <div style={{ width: zoom * 100 + "%", maxWidth: zoom * 690 }}>
           {error ? (
             <div className="box">{t.document.noPreview}</div>
@@ -107,24 +213,100 @@ export default function Viewer({
           )}
         </div>
       </div>
+      {hint && hide && !error && (
+        <small className="viewer-hint" role="status">
+          Нажмите на документ, чтобы вернуть управление
+        </small>
+      )}
       {(!hide || error) && (
         <>
-          <div className="viewbar">
-            <button aria-label="Назад" onClick={close}>
+          <div className="viewbar" inert={saving}>
+            <input
+              ref={picker}
+              hidden
+              type="file"
+              aria-label="Новое вложение"
+              onChange={(e) => {
+                const next = e.target.files?.[0];
+                e.target.value = "";
+                void changeFile(next);
+              }}
+            />
+            <button aria-label="Назад" autoFocus onClick={close}>
               <ArrowLeft />
             </button>
             <strong>{d.title}</strong>
+            {!error && (
+              <button
+                title="Показать врачу без панели управления"
+                data-caption="Показать врачу"
+                aria-label="Показать врачу"
+                ref={toggle}
+                onClick={() => H(true)}
+              >
+                <Maximize size={20} />
+                <span>Показать врачу</span>
+              </button>
+            )}
             <button
+              title="Скачать оригинал"
+              data-caption="Скачать"
               aria-label="Скачать оригинал"
               disabled={!file}
               onClick={() => file && download(file)}
             >
               <Download />
             </button>
-            <button aria-label="О документе" onClick={edit}>
+            <button
+              title="Заменить файл"
+              data-caption="Заменить"
+              aria-label="Заменить файл"
+              onClick={() => picker.current?.click()}
+            >
+              <Upload size={20} />
+              <span>Заменить файл</span>
+            </button>
+            <button
+              title="Сведения и редактирование"
+              data-caption="Сведения"
+              aria-label={t.document.info}
+              onClick={edit}
+            >
               <Info />
+              <span>{t.document.info}</span>
+            </button>
+            <button
+              className="danger"
+              title="Переместить в корзину"
+              data-caption="Удалить"
+              aria-label="Переместить в корзину"
+              onClick={remove}
+            >
+              <Trash2 size={20} />
+              <span>Удалить</span>
             </button>
           </div>
+          {saving && (
+            <div className="temporary-banner" role="status">
+              Заменяем файл…
+            </div>
+          )}
+          {problem && (
+            <div role="alert" className="swap-error">
+              {problem}
+              <button onClick={() => setProblem("")}>Закрыть</button>
+            </div>
+          )}
+          {saved > 0 && (
+            <div
+              role="status"
+              className={temporary ? "temporary-banner" : "saved-banner"}
+            >
+              {temporary
+                ? "Файл заменён только в этой вкладке"
+                : "Файл заменён"}
+            </div>
+          )}
           {!error && (
             <div className="zoom">
               <button
@@ -165,6 +347,6 @@ export default function Viewer({
           )}
         </>
       )}
-    </section>
+    </dialog>
   );
 }
